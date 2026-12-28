@@ -24,7 +24,7 @@ export async function createStore(changed) {
   async function fresh() {
     const list = await (await fetch(new URL('../data/demo-players.json', import.meta.url))).json();
     db = {
-      settings: { title: 'Playoff Fantasy Football', season: 2025, cap: 50, fee: 20, payNote: 'Pay the organizer when you submit your team.', open: true, lockAt: Date.now() - 864e5, teams: [...new Set(Object.values(list).map(p => p.t))] },
+      settings: { title: 'Playoff Fantasy Football', season: 2025, cap: 50, fee: 20, payNote: 'Cash or Venmo is fine.', open: true, lockAt: Date.now() - 864e5, teams: [...new Set(Object.values(list).map(p => p.t))] },
       players: list, adjustments: [], entries: samples(list), invite: 'practice', admins: ['you@example.com'],
     };
   }

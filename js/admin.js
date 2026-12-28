@@ -74,7 +74,7 @@ function setup(app) {
   const link = s.invite ? inviteUrl(s.invite) : '';
   return h('div', { class: 'steps' },
     h('section', {}, h('h2', {}, 'Pool details'),
-      h('div', { class: 'two' }, field('Pool name', inp('title', { maxlength: 60 })), field('Your first name', inp('host', { maxlength: 30 }), 'Shown to players as the person to ask.'), field('Season', inp('season', { inputmode: 'numeric' }), 'The year the season started.'), field('Salary cap ($)', inp('cap', { inputmode: 'numeric' })), field('Donation per team ($)', inp('fee', { inputmode: 'numeric' })), field('How to pay', inp('payNote', { maxlength: 140 }), 'For example: cash or Venmo me before kickoff.')),
+      h('div', { class: 'two' }, field('Pool name', inp('title', { maxlength: 60 })), field('Your first name', inp('host', { maxlength: 30 }), 'Shown to players as the person to ask.'), field('Season', inp('season', { inputmode: 'numeric' }), 'The year the season started.'), field('Salary cap ($)', inp('cap', { inputmode: 'numeric' })), field('Donation per team ($)', inp('fee', { inputmode: 'numeric' })), field('How to pay', inp('payNote', { maxlength: 140 }), 'For example: cash or Venmo me before the first game.')),
       h('div', { class: 'row', style: 'align-items:end' }, field('Picks lock (your local time)', inp('lock', { type: 'datetime-local' })), h('button', { onclick: busy(async () => {
         const k = await firstKickoff(+f.season);
         if (!k) throw new Error("ESPN hasn't posted the playoff schedule yet.");
@@ -87,7 +87,7 @@ function setup(app) {
       teams ? ['AFC', 'NFC'].map(c => h('div', { class: 'chips' }, teams.filter(t => t.conf === c).map(t => h('button', { 'aria-pressed': String(chosen.has(t.abbr)), title: t.clinched ? `${t.name}, clinched` : t.name, onclick: () => { chosen.has(t.abbr) ? chosen.delete(t.abbr) : chosen.add(t.abbr); app.render(true); } }, h('img', { src: logo(t.abbr), alt: '' }), t.abbr)))) : h('p', { class: 'soft' }, 'Reading standings…'),
       h('div', { class: 'row' }, h('button', { class: 'main', disabled: !teams, onclick: build }, have ? 'Reload players' : 'Load players and suggest prices'), h('span', { class: 'soft', id: 'step', role: 'status' }, chosen ? `${chosen.size} teams selected${have ? `, ${have} players loaded` : ''}` : ''))),
     h('section', {}, h('h2', {}, 'Invite link'),
-      h('p', { class: 'soft' }, 'Anyone with this link can join with a Google account. A new link stops the old one from working; people who already joined stay in.'),
+      h('p', { class: 'soft' }, 'Send this one link to everyone. They sign in with Google, build a team and pay you any time before picks lock. A new link stops the old one from working; people who already joined stay in.'),
       link && h('div', { class: 'copy' }, h('input', { id: 'invite', readonly: true, value: link, 'aria-label': 'Invite link', onfocus: e => e.target.select() }), h('button', { onclick: async () => { try { await navigator.clipboard.writeText(link); toast('Invite link copied'); } catch { document.getElementById('invite').select(); toast('Press copy on your keyboard'); } } }, 'Copy')),
       h('div', {}, h('button', { class: link ? '' : 'main', onclick: busy(async () => { if (link && !confirm('Make a new link? The old one stops working.')) return false; await store.setInvite(newCode()); }, 'Invite link ready') }, link ? 'Make a new link' : 'Create invite link'))),
     h('section', {}, h('h2', {}, 'Open picks'),
@@ -128,16 +128,16 @@ function prices(app) {
 // ---------- teams in ----------
 
 function entries(app) {
-  const { s, store } = app, set = s.settings || {}, all = [...(s.entries || [])].sort((a, b) => a.owner.localeCompare(b.owner) || a.name.localeCompare(b.name));
+  const { s, store } = app, set = s.settings || {}, all = [...(s.entries || [])].sort((a, b) => a.paid - b.paid || a.owner.localeCompare(b.owner) || a.name.localeCompare(b.name));
   const paid = all.filter(e => e.paid).length;
   return h('div', { class: 'stackv' },
-    h('div', { class: 'row' }, h('p', { style: 'margin:0' }, h('b', {}, `${all.length} team${all.length === 1 ? '' : 's'}`), set.fee > 0 && `, ${paid} paid, $${paid * set.fee} of $${all.length * set.fee} in`), h('a', { class: 'btn push', href: '#/pick/for' }, 'Add a team for someone')),
+    h('div', { class: 'row' }, h('p', { style: 'margin:0' }, h('b', {}, `${all.length} team${all.length === 1 ? '' : 's'}`), set.fee > 0 && `: ${paid} in, ${all.length - paid} still to pay. $${paid * set.fee} of $${all.length * set.fee} received.`), h('a', { class: 'btn push', href: '#/pick/for' }, 'Add a team for someone')),
     !all.length ? h('p', { class: 'note' }, 'No teams yet. They appear here as people submit.') :
       h('table', { class: 'stack' }, h('thead', {}, h('tr', {}, ['Team', 'Spent', 'Paid', ''].map(x => h('th', {}, x)))), h('tbody', {}, all.map(e => {
         const wrong = problems(e.picks, s.players, set.cap);
         return h('tr', {}, h('td', {}, h('b', {}, e.name), h('div', { class: 'soft small' }, e.owner), wrong.length > 0 && h('div', { class: 'bad small' }, `${wrong.join(', ')}`)),
           h('td', { class: 'price' }, `$${cost(e.picks, s.players)}`),
-          h('td', {}, h('label', { class: 'c' }, h('input', { type: 'checkbox', checked: e.paid, 'aria-label': `${e.name} paid`, onchange: busy(() => store.setPaid(e.id, !e.paid)) }), 'Paid')),
+          h('td', {}, h('label', { class: 'c' }, h('input', { type: 'checkbox', checked: e.paid, 'aria-label': `${e.name} paid`, onchange: busy(() => store.setPaid(e.id, !e.paid)) }), e.paid ? "Paid, they're in" : 'Mark as paid')),
           h('td', {}, h('a', { class: 'btn', href: `#/pick/${e.id}` }, 'Edit'), h('button', { class: 'link danger', onclick: ev => { if (confirm(`Delete "${e.name}" by ${e.owner}? This can't be undone.`)) busy(() => store.deleteEntry(e.id), 'Team deleted')(ev); } }, 'Delete')));
       }))));
 }

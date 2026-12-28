@@ -79,7 +79,7 @@ function teamsView() {
       return h('article', { class: 'card' }, h('div', { class: 'row' }, h('h2', {}, e.name), h('span', { class: 'price push' }, `$${cost(e.picks, s.players)}`)),
         wrong.length > 0 && h('p', { class: 'bad' }, `Needs a change: ${wrong.join(', ')}.`),
         h('table', { style: 'margin:10px 0' }, h('tbody', {}, SLOTS.map(([k, p]) => h('tr', {}, h('td', { class: 'pos' }, p), h('td', {}, s.players[e.picks[k]]?.n || 'Removed player'), h('td', { class: 'price' }, `$${s.players[e.picks[k]]?.c ?? 0}`))))),
-        set.fee > 0 && h('p', { class: `small ${e.paid ? 'good' : ''}` }, e.paid ? `$${set.fee} received` : `$${set.fee} due. ${set.payNote || ''}`),
+        set.fee > 0 && h('p', { class: `small ${e.paid ? 'good' : ''}` }, e.paid ? `You're in. $${set.fee} received.` : app.locked() ? `$${set.fee} not received yet. ${set.payNote || ''}` : `Team saved. Pay $${set.fee} any time before picks lock and ${app.host()} will mark you in. ${set.payNote || ''}`),
         canPick && h('div', { class: 'row' }, h('a', { class: 'btn', href: `#/pick/${e.id}` }, 'Change picks'),
           (!e.paid || s.admin) && h('button', { class: 'link danger', onclick: ev => { if (confirm(`Withdraw "${e.name}"?`)) busy(() => store.deleteEntry(e.id), 'Team withdrawn')(ev); } }, 'Withdraw')));
     })));
@@ -233,7 +233,7 @@ function rulesView() {
       t('Kicker', [['Field goal', 3], ['Field goal, 50 yards or more', 5], ['Extra point', 1]]),
       t('Defense and special teams', [['Touchdown', 6], ['Shutout', 10], ['Sack', 2], ['Interception', 2], ['Fumble recovery', 2], ['Safety', 2], ['Blocked kick', 1]])),
     h('div', { class: 'note' }, h('p', {}, 'Rushing and receiving yards are counted separately, in whole points: 59 rushing yards is 5 points, and 9 more receiving yards add nothing.'), h('p', {}, 'Kick return touchdowns and touchdowns on fakes go to the team defense, not the player.'), h('p', {}, 'Any player without a set price costs $1.'),
-      set.fee > 0 && h('p', {}, `The donation is $${set.fee} per team, due when you submit. ${set.payNote || ''}`)));
+      set.fee > 0 && h('p', {}, `The donation is $${set.fee} per team. Submit now and pay any time before picks lock. ${set.payNote || ''}`)));
 }
 
 // ---------- shell ----------
