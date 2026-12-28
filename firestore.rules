@@ -1,0 +1,71 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
+    function email() { return request.auth.token.email.lower(); }
+    function isAdmin() { return signedIn() && exists(/databases/$(db)/documents/admins/$(email())); }
+    function isMember() { return signedIn() && exists(/databases/$(db)/documents/members/$(request.auth.uid)); }
+    function settings() { return get(/databases/$(db)/documents/pool/settings).data; }
+    function picksOpen() { return settings().open == true && request.time < settings().lockAt; }
+
+    // First admin is added by hand in the Firebase console: admins/<google email in lowercase>
+    match /admins/{who} {
+      allow get: if signedIn() && (email() == who || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && who == who.lower();
+      allow delete: if isAdmin() && who != email();
+    }
+
+    match /pool/{doc} {
+      allow get: if isMember() || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    match /private/{doc} {
+      allow read, write: if isAdmin();
+    }
+
+    // Joining needs the code from the organizer's invite link.
+    match /members/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow list, delete: if isAdmin();
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'email', 'code', 'joinedAt'])
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.name is string && request.resource.data.name.size() <= 60
+        && request.resource.data.joinedAt == request.time
+        && request.resource.data.code is string
+        && request.resource.data.code == get(/databases/$(db)/documents/private/invite).data.code;
+    }
+
+    function text(v, max) { return v is string && v.size() > 0 && v.size() <= max; }
+    function validPicks(k) {
+      let all = get(/databases/$(db)/documents/pool/players).data.list;
+      return k.keys().hasOnly(['QB', 'RB1', 'RB2', 'WR1', 'WR2', 'WR3', 'TE', 'K', 'DST'])
+        && all[k.QB].p == 'QB' && all[k.RB1].p == 'RB' && all[k.RB2].p == 'RB'
+        && all[k.WR1].p == 'WR' && all[k.WR2].p == 'WR' && all[k.WR3].p == 'WR'
+        && all[k.TE].p == 'TE' && all[k.K].p == 'K' && all[k.DST].p == 'DST'
+        && k.RB1 != k.RB2 && k.WR1 != k.WR2 && k.WR1 != k.WR3 && k.WR2 != k.WR3
+        && all[k.QB].c + all[k.RB1].c + all[k.RB2].c + all[k.WR1].c + all[k.WR2].c + all[k.WR3].c
+           + all[k.TE].c + all[k.K].c + all[k.DST].c <= settings().cap;
+    }
+    function validEntry(e) {
+      return e.keys().hasOnly(['uid', 'owner', 'name', 'picks', 'paid', 'updatedAt'])
+        && e.uid == request.auth.uid && text(e.name, 40) && text(e.owner, 60)
+        && e.updatedAt == request.time && validPicks(e.picks);
+    }
+
+    // Until the deadline you can see only your own teams.
+    match /entries/{id} {
+      allow read: if isAdmin()
+        || (isMember() && (resource.data.uid == request.auth.uid || request.time >= settings().lockAt));
+      allow create: if isAdmin()
+        || (isMember() && picksOpen() && request.resource.data.paid == false && validEntry(request.resource.data));
+      allow update: if isAdmin()
+        || (isMember() && picksOpen() && resource.data.uid == request.auth.uid
+            && request.resource.data.paid == resource.data.paid && validEntry(request.resource.data));
+      allow delete: if isAdmin()
+        || (isMember() && picksOpen() && resource.data.uid == request.auth.uid && resource.data.paid == false);
+    }
+  }
+}
